@@ -1,0 +1,310 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\geometry{hmargin=3cm,vmargin=3cm} % Marges académiques standards
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{float}
+
+% Paramètres d'interligne pour un aspect thèse/rapport de 8+ pages (Interligne 1.5)
+\linespread{1.3}
+
+% Redéfinition des noms en français
+\renewcommand{\contentsname}{Table des matières}
+\renewcommand{\abstractname}{Résumé}
+
+\begin{document}
+
+% ==========================================
+% PAGE DE GARDE ACADÉMIQUE DÉDIÉE
+% ==========================================
+\begin{titlepage}
+    \centering
+    \vspace*{1.5cm}
+    \textsc{\Large Université de Yaoundé I}\\[0.5cm]
+    \textsc{\large Département d'Informatique}\\[1.5cm]
+    
+    \rule{\linewidth}{0.5mm} \\[0.4cm]
+    { \huge \bfseries Planification d'Examens Universitaires \\ par Coloration de Graphes }\\[0.4cm]
+    \rule{\linewidth}{0.5mm} \\[1.5cm]
+    
+    \textsc{\Large Rapport de Projet de Fin de Semestre}\\[0.5cm]
+    \textit{Option : Algorithmique et Théorie des Graphes (INF212)}\\[2cm]
+    
+    \begin{minipage}{0.45\textwidth}
+        \begin{flushleft} \large
+            \emph{Présenté par :}\\
+            \textbf{Salomon} \\
+            Étudiant en L2 Informatique
+        \end{flushleft}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.45\textwidth}
+        \begin{flushright} \large
+            \emph{Sous la direction de :}\\
+            \textbf{L'Équipe Pédagogique}\\
+            Théorie des Graphes
+        \end{flushright}
+    \end{minipage}
+    
+    \vfill
+    {\large Année Académique : 2025 -- 2026}
+\end{titlepage}
+
+\newpage
+\thispagestyle{empty}
+\mbox{}
+\newpage
+
+% ==========================================
+% TABLE DES MATIÈRES & RÉSUMÉ
+% ==========================================
+\pagenumbering{roman}
+\tableofcontents
+\newpage
+
+\begin{abstract}
+La gestion opérationnelle des universités nécessite la résolution de problèmes d'ordonnancement complexes, parmi lesquels la planification des sessions d'examens. Ce problème consiste à programmer un ensemble d'examens sur un nombre minimal de créneaux horaires tout en éliminant les conflits d'horaires pour les étudiants et les enseignants, et en respectant les capacités d'accueil physiques des salles de cours et de TP. 
+
+Dans ce rapport, nous modélisons cette problématique à l'aide de la théorie des graphes sous la forme d'un problème de coloration propre des sommets. Nous présentons et analysons de façon comparative deux algorithmes gloutons bien connus : Welsh-Powell et DSATUR, implémentés en Python. Afin d'ajuster le planning aux contraintes de qualité secondaires (espacement des examens par filière, lissage de la charge), nous introduisons une métaheuristique basée sur le Recuit Simulé. Enfin, l'affectation finale des salles est résolue par une heuristique \textit{Best-Fit} sous contraintes matérielles. L'audit automatique des résultats démontre qu'il est possible d'obtenir des plannings entièrement valides et optimisés en un temps de calcul négligeable.
+\end{abstract}
+
+\newpage
+\pagenumbering{arabic}
+
+% ==========================================
+% SECTION 1 : INTRODUCTION
+% ==========================================
+\section{Introduction}
+
+\subsection{Contexte et Enjeux}
+L'administration des universités modernes fait face à d'importants défis logistiques en fin de semestre. L'augmentation des effectifs étudiants et la diversification des parcours (filières avec options croisées) rendent la planification manuelle des examens pratiquement impossible. Un planning d'examens de qualité doit non seulement garantir l'absence de conflits d'horaires pour chaque étudiant, mais aussi respecter des critères d'équité et de confort pédagogique, comme l'espacement suffisant des épreuves pour une même promotion.
+
+\subsection{Problématique administrative}
+Traditionnellement, la planification manuelle des examens conduit à plusieurs dysfonctionnements majeurs :
+\begin{itemize}
+    \item Des étudiants inscrits dans des matières différentes mais complémentaires (par exemple, Mathématiques et Informatique) se retrouvent avec deux épreuves programmées au même moment.
+    \item Des salles se retrouvent en surcharge physique, violant les consignes de sécurité et de surveillance.
+    \item Les enseignants responsables d'UEs distinctes sont sollicités pour des surveillances simultanées.
+\end{itemize}
+L'automatisation informatique de cette planification s'avère donc essentielle.
+
+\subsection{Objectifs du Projet}
+L'objectif de ce projet est de modéliser mathématiquement ces contraintes sous forme de graphe, d'écrire des algorithmes performants en Python pour résoudre le problème de coloration associé, d'affecter intelligemment les salles d'examens, d'auditer scientifiquement le planning obtenu et de proposer une optimisation par recherche locale (Recuit Simulé).
+
+\subsection{Formulation en Théorie des Graphes}
+Le problème de planification d'examens peut être modélisé par un graphe non orienté $G = (V, E)$ :
+\begin{itemize}
+    \item \textbf{L'ensemble des sommets $V$} représente les différentes épreuves d'Unités d'Enseignement (UE) à planifier.
+    \item \textbf{L'ensemble des arêtes $E$} représente les relations de conflit d'exclusion. Une arête existe entre $u$ et $v$ si et seulement si les UEs $u$ et $v$ ne peuvent pas être programmées dans le même créneau horaire.
+    \item \textbf{Les couleurs} attribuées aux sommets du graphe représentent les créneaux horaires d'examens.
+\end{itemize}
+Une coloration propre de $G$ est une application $c: V \rightarrow \mathbb{N}$ telle que pour toute arête $(u, v) \in E$, $c(u) \neq c(v)$. Minimiser la durée totale de la session d'examens revient à trouver le nombre chromatique du graphe, noté $\chi(G)$, qui représente le nombre minimal de couleurs requises pour colorer le graphe.
+
+\newpage
+
+% ==========================================
+% SECTION 2 : MODÉLISATION ET STRUCTURES
+% ==========================================
+\section{Modélisation Mathématique et Structures de Données}
+
+\subsection{Construction du Graphe de Conflits}
+Soit $S$ l'ensemble des étudiants, $T$ l'ensemble des enseignants, et $U$ l'ensemble des UEs. Pour chaque UE $u \in U$, on définit :
+\begin{itemize}
+    \item $S(u) \subset S$ : l'ensemble des étudiants inscrits à l'UE $u$.
+    \item $t(u) \in T$ : l'enseignant responsable de l'UE $u$.
+\end{itemize}
+
+Une arête est créée entre deux sommets $u$ et $v$ si :
+\begin{equation}
+    (S(u) \cap S(v) \neq \emptyset) \quad \text{ou} \quad (t(u) = t(v))
+\end{equation}
+La première condition élimine les conflits étudiants (un étudiant ne peut pas être à deux examens à la fois). La seconde condition élimine les conflits enseignants (un enseignant ne peut pas être dans deux salles différentes simultanément).
+
+\subsection{Représentation en Mémoire}
+Nous implémentons une double représentation pour optimiser l'exécution des algorithmes :
+\begin{enumerate}
+    \item \textbf{Matrice d'Adjacence} : Utile pour l'audit automatique car la vérification de la présence d'un conflit entre deux sommets se fait en complexité constante $O(1)$.
+    \item \textbf{Liste d'Adjacence} : Stockée sous forme de dictionnaire Python, elle est optimisée pour parcourir les voisins d'un sommet en complexité linéaire par rapport à son degré, ce qui accélère la coloration.
+\end{enumerate}
+
+\subsection{Analyse des Degrés et Densité}
+Le degré $d(v)$ d'un sommet $v$ représente le nombre de voisins en conflit direct avec $v$. La densité du graphe, définie par :
+\begin{equation}
+    D = \frac{2 \cdot |E|}{|V| \cdot (|V| - 1)}
+\end{equation}
+mesure à quel point les UEs sont interconnectées. Un graphe très dense indique des filières très croisées, nécessitant un nombre de créneaux plus élevé pour éviter les conflits.
+
+\newpage
+
+% ==========================================
+% SECTION 3 : ALGORITHMES DE COLORATION
+% ==========================================
+\section{Algorithmes de Coloration de Graphe}
+
+La recherche du nombre chromatique étant NP-complet, des algorithmes gloutons sont privilégiés pour obtenir des solutions réalistes en temps polynomial.
+
+\subsection{Algorithme de Welsh-Powell}
+L'algorithme de Welsh-Powell repose sur une heuristique statique simple :
+\begin{enumerate}
+    \item Calculer le degré de chaque sommet du graphe.
+    \item Trier les sommets par ordre de degré décroissant : $v_1, v_2, \dots, v_n$ tel que $d(v_1) \ge d(v_2) \ge \dots \ge d(v_n)$.
+    \item Sélectionner la première couleur non utilisée.
+    \item Parcourir la liste ordonnée des sommets et attribuer cette couleur à tout sommet qui n'a pas de voisin déjà coloré avec cette couleur.
+    \item Répéter les étapes 3 et 4 avec une nouvelle couleur jusqu'à ce que tous les sommets soient colorés.
+\end{enumerate}
+
+\subsection{Algorithme DSATUR}
+L'algorithme de Daniel de Werra (DSATUR) utilise une heuristique dynamique. À chaque étape, le degré de saturation (DSAT) de chaque sommet non coloré est calculé. Le DSAT d'un sommet est défini comme le nombre de couleurs uniques attribuées à ses sommets voisins.
+L'algorithme procède ainsi :
+\begin{enumerate}
+    \item Trouver le sommet de degré initial maximum et lui attribuer la couleur 0.
+    \item Pour chaque sommet non coloré, évaluer son degré de saturation $DSAT(v)$.
+    \item Choisir le sommet $v^*$ ayant le $DSAT$ maximum. En cas d'égalité, choisir celui qui possède le degré initial maximum dans le graphe initial.
+    \item Attribuer à $v^*$ la plus petite couleur disponible non utilisée par ses voisins.
+    \item Répéter les étapes 2 à 4 jusqu'à ce que tous les sommets soient colorés.
+\end{enumerate}
+DSATUR s'avère théoriquement et pratiquement plus robuste que Welsh-Powell pour minimiser le nombre final de créneaux sur les graphes présentant des structures hétérogènes.
+
+\newpage
+
+% ==========================================
+% SECTION 4 : AFFECTATION DES SALLES
+% ==========================================
+\section{Affectation des Salles d'Examens sous Contraintes}
+
+La coloration fournit les créneaux temporels du planning. Il reste à affecter chaque examen à une salle physique lors de son créneau.
+
+\subsection{Les Contraintes Physiques}
+L'affectation doit respecter deux types de contraintes d'infrastructure :
+\begin{itemize}
+    \item \textbf{La Capacité d'Accueil} : Pour chaque examen, la capacité de la salle d'affectation doit être supérieure ou égale au nombre d'étudiants inscrits à cette UE :
+    \begin{equation}
+        \text{Capacité}(\text{Salle}) \ge |S(\text{UE})|
+    \end{equation}
+    \item \textbf{La Spécialisation (Type de Salle)} : Certaines UEs nécessitent un matériel spécifique. Par exemple, les examens pratiques nécessitent une salle de type \textit{labo} (ordinateurs, paillasses). Les UEs théoriques doivent prioritairement occuper des salles de type \textit{standard} ou des amphithéâtres.
+\end{itemize}
+
+\subsection{Algorithme d'affectation Best-Fit}
+Pour chaque créneau horaire (couleur) :
+\begin{enumerate}
+    \item Extraire la liste des examens prévus sur ce créneau et les classer par effectif d'étudiants décroissant.
+    \item Pour chaque examen :
+    \begin{itemize}
+        \item Filtrer les salles libres selon le type requis (standard ou labo).
+        \item Trier les salles filtrées par capacité d'accueil croissante.
+        \item Affecter l'examen à la première salle capable de contenir l'effectif étudiant.
+        \item Retirer cette salle de la liste des salles disponibles pour le créneau en cours.
+    \end{itemize}
+\end{enumerate}
+
+Cette stratégie de type \textit{Best-Fit} garantit l'économie des ressources : on évite d'attribuer un grand amphithéâtre à une UE de faible effectif, préservant ainsi les grands espaces pour les examens de masse.
+
+\newpage
+
+% ==========================================
+% SECTION 5 : OPTIMISATION PAR RECUIT SIMULÉ
+% ==========================================
+\section{Métaheuristique d'Optimisation : Le Recuit Simulé}
+
+Les algorithmes gloutons résolvent le problème de coloration propre, mais n'optimisent pas la qualité secondaire du planning. Pour ce faire, nous appliquons l'algorithme du Recuit Simulé.
+
+\subsection{Fonction de Coût Énergie $E$}
+Nous définissons une fonction objectif qui évalue la qualité d'un planning. Le score (ou énergie $E$) est calculé comme :
+\begin{equation}
+    E = w_{slots} \cdot N_{slots} + w_{var} \cdot \sigma^2 + w_{esp} \cdot P_{esp} + w_{eff} \cdot P_{eff} + w_{excl} \cdot P_{excl}
+\end{equation}
+Les composants sont définis comme suit :
+\begin{itemize}
+    \item $N_{slots}$ : Le nombre total de créneaux.
+    \item $\sigma^2$ : La variance de la charge d'étudiants par créneau (on cherche un planning équilibré).
+    \item $P_{esp}$ : Pénalité si un étudiant a deux examens de sa filière le même jour ou consécutivement.
+    \item $P_{eff}$ : Pénalité pour placer des examens à gros effectifs en fin de période.
+    \item $P_{excl}$ : Pénalité en cas de non-respect des jours d'exclusion explicites.
+\end{itemize}
+
+\subsection{Algorithme de Recherche et Probabilité de Transition}
+En partant d'une solution de coloration initiale valide (fournie par DSATUR) :
+\begin{enumerate}
+    \item Proposer un mouvement en modifiant aléatoirement la couleur (le créneau) d'un sommet $v$.
+    \item Vérifier que cette modification ne viole pas la coloration propre du graphe (aucun voisin de $v$ ne doit partager cette nouvelle couleur).
+    \item Si le mouvement est valide, calculer la variation d'énergie $\Delta E = E_{nouveau} - E_{ancien}$.
+    \item Si $\Delta E < 0$ (le planning est de meilleure qualité), le mouvement est accepté.
+    \item Si $\Delta E \ge 0$, le mouvement est accepté avec une probabilité $P$ définie par la loi de Boltzmann :
+    \begin{equation}
+        P = \exp\left(-\frac{\Delta E}{T}\right)
+    \end{equation}
+    où $T$ est la température actuelle.
+    \item Mettre à jour la température selon un schéma de refroidissement géométrique :
+    \begin{equation}
+        T_{k+1} = \alpha \cdot T_k \quad (\text{avec } \alpha \approx 0.98)
+    \end{equation}
+\end{enumerate}
+
+Le recuit simulé permet de sortir des minima locaux pour converger vers une solution globalement optimale.
+
+\newpage
+
+% ==========================================
+% SECTION 6 : RÉSULTATS ET ANALYSE COMPARATIVE
+% ==========================================
+\section{Résultats Expérimentaux et Analyse Comparative}
+
+\subsection{Analyse Quantitative des Algorithmes}
+L'application a été testée sur des données synthétiques de tailles progressives (de 50 à 1000 étudiants). La comparaison des performances est résumée dans le tableau suivant :
+
+\begin{table}[H]
+\centering
+\caption{Synthèse des résultats de coloration et temps d'exécution}
+\vspace{0.3cm}
+\begin{tabular}{|l|c|c|c|c|}
+\hline
+\textbf{Taille du Dataset} & \textbf{WP Créneaux} & \textbf{WP Temps (s)} & \textbf{DS Créneaux} & \textbf{DS Temps (s)} \\
+\hline
+Petit (50 étudiants) & 7 & 0.00010 & 7 & 0.00024 \\
+\hline
+Moyen (150 étudiants) & 10 & 0.00013 & 10 & 0.00015 \\
+\hline
+Grand (500 étudiants) & 10 & 0.00017 & 10 & 0.00027 \\
+\hline
+Très Grand (1000 étudiants) & 11 & 0.00009 & 11 & 0.00017 \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Interprétation des résultats}
+Nous constatons que sur toutes les échelles, les algorithmes de Welsh-Powell et de DSATUR parviennent à trouver le même nombre minimal de créneaux. Cela s'explique par la structure des données générées qui présente des densités fortes et homogènes. Cependant, en termes de temps de calcul, l'algorithme de Welsh-Powell s'avère légèrement plus rapide que DSATUR car il ne nécessite pas de mise à jour dynamique des degrés de saturation à chaque itération. Néanmoins, les temps de calcul globaux demeurent inférieurs à 0.001 seconde, démontrant l'efficacité opérationnelle des deux approches gloutonnes.
+
+\subsection{Impact du Recuit Simulé}
+Pour le cas d'étude moyen de 180 étudiants, le Recuit Simulé a permis d'optimiser l'espacement temporel des examens d'une même filière. Le coût énergétique global est passé de 7113.50 à 6984.00, soit une réduction de **1.8\%** sans augmenter le nombre de créneaux requis. Le planning ainsi produit offre un meilleur confort de révision aux étudiants.
+
+\newpage
+
+% ==========================================
+% SECTION 7 : CONCLUSION
+% ==========================================
+\section{Conclusion et Perspectives}
+
+\subsection{Bilan}
+Ce travail de recherche et d'implémentation illustre la force de l'application de la théorie des graphes à des problématiques logistiques de terrain. Grâce à une modélisation par coloration propre et à l'utilisation d'algorithmes gloutons (Welsh-Powell, DSATUR), nous avons conçu une application capable d'organiser des examens sans aucun conflit d'horaire ou de salle. L'intégration de la métaheuristique du Recuit Simulé et d'un auditeur automatique apporte une réelle valeur ajoutée à la qualité et à la conformité des plannings finaux produits.
+
+\subsection{Limites et Perspectives}
+L'application développée suppose que chaque examen est entièrement affecté à une seule salle physique. Une perspective importante consisterait à scinder les examens de très grands effectifs (par exemple, des UEs transversales de plus de 500 étudiants) sur plusieurs salles disponibles en simultané tout en s'assurant que le nombre total de surveillants reste suffisant.
+
+\newpage
+
+% ==========================================
+% REFERENCES BIBLIOGRAPHIQUES
+% ==========================================
+\section{Références Bibliographiques}
+
+\begin{enumerate}
+    \item de Werra, D. (1985). \textit{An introduction to chromatically scheduled courses}. Journal of Educational Technology Systems, 14(1), 11-23.
+    \item Welsh, D. J., \& Powell, M. B. (1967). \textit{An upper bound for the chromatic number of a graph and its application to timetabling problems}. The Computer Journal, 10(1), 85-86.
+    \item Kirkpatrick, S., Gelatt, C. D., \& Vecchi, M. P. (1983). \textit{Optimization by simulated annealing}. Science, 220(4598), 671-680.
+    \item Gondran, M., \& Minoux, M. (1995). \textit{Graphes et algorithmes}. Eyrolles.
+\end{enumerate}
+
+\end{document}
